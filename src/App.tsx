@@ -3,7 +3,7 @@ import * as sfx from './audio/sfx';
 import { BRAND } from './brand';
 import { readChallenge, type Challenge } from './share/links';
 import { checkRival, cleanTeam, startSync, useGame } from './store/game';
-import { Beans, Dialog, Icon, useVoice } from './ui/bits';
+import { Beans, Dialog, Icon, MusicButton, useVoice } from './ui/bits';
 import { Cafe } from './ui/Cafe';
 import { Gym } from './ui/Gym';
 import { Intro } from './ui/Intro';
@@ -95,8 +95,9 @@ function Nav({ route }: { route: Route }) {
             ))}
           </ul>
         </nav>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <Beans n={profile.beans} />
+          <MusicButton />
           <button type="button" className="btn relative !px-2.5" onClick={() => setOpen(true)} aria-label={`Messages, ${unread} unread`}>
             <svg viewBox="0 0 24 24" className="size-6" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20.500h4" /></svg>
             {unread > 0 && <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-ember text-xs font-bold text-night">{unread}</span>}

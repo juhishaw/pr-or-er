@@ -1,5 +1,7 @@
 import { TALK_MAX, cleanTalk } from '../../shared/codec.js';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { TRACKS, nextTrack, useMusic } from '../audio/music';
+import * as sfx from '../audio/sfx';
 import type { Look } from '../data/cosmetics';
 import { drawHead, type Face } from '../scene/lifter';
 import { useGame } from '../store/game';
@@ -113,6 +115,11 @@ export const Icon = {
       {off ? <path d="M16 9.500l5 5M21 9.500l-5 5" /> : <path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" />}
     </svg>
   ),
+  Music: ({ on }: { on: boolean }) => (
+    <svg viewBox="0 0 24 24" className="size-6" aria-hidden {...stroke}>
+      <path d="M9 18V6l10-2v12" /><ellipse cx="6.500" cy="18" rx="2.500" ry="2" fill={on ? 'currentColor' : 'none'} /><ellipse cx="16.500" cy="16" rx="2.500" ry="2" fill={on ? 'currentColor' : 'none'} />
+    </svg>
+  ),
   Bean: () => <svg viewBox="0 0 24 24" className="size-5" aria-hidden><ellipse cx="12" cy="12" rx="6.500" ry="9.500" transform="rotate(35 12 12)" fill="#c98a4b" /><path d="M16.500 5.500c-3 3-1 6-4.500 7s-2.500 4.500-4.500 6" stroke="#4a2a14" strokeWidth="2" fill="none" /></svg>,
 };
 
@@ -127,6 +134,32 @@ export function MuteButton() {
       <Icon.Sound off={muted} />
     </button>
   );
+}
+
+/** Press for the next song. After the last one it goes quiet. */
+export function MusicButton() {
+  const track = useMusic((s) => s.track);
+  const press = () => {
+    if (useGame.getState().settings.muted) { useGame.getState().setSetting({ muted: false }); sfx.setMuted(false); }
+    const t = nextTrack();
+    announce(t ? `Now playing: ${t.name}` : 'Music off');
+  };
+  return (
+    <button type="button" className={`btn !px-2.5 ${track === null ? '' : '!border-amber !text-amber'}`} onClick={press}
+      aria-label={track === null ? 'Play music' : `Playing ${TRACKS[track].name}. ${track + 1 < TRACKS.length ? 'Next song' : 'Turn music off'}`}>
+      <Icon.Music on={track !== null} />
+    </button>
+  );
+}
+
+/** One short line at the top of the gym that goes away by itself. */
+export const useNotice = create<{ text: string }>(() => ({ text: '' }));
+let clear = 0;
+export function announce(text: string, ms = 4500) {
+  say(text);
+  useNotice.setState({ text });
+  clearTimeout(clear);
+  clear = window.setTimeout(() => useNotice.setState({ text: '' }), ms);
 }
 
 /** Type your own words and send them. */

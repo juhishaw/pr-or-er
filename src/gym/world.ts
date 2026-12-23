@@ -1,6 +1,8 @@
 import * as sfx from '../audio/sfx';
-import { GOSSIP, PRAISE, TRASH, pick } from '../data/captions';
+import { beat } from '../audio/music';
+import { GOSSIP, HOURS, PRAISE, TRASH, pick } from '../data/captions';
 import type { Look } from '../data/cosmetics';
+import { CHATTER, NOT_IN, festive, monsoon, partOfDay } from '../game/clock';
 import { LIFT_SECONDS, makeActor, sit, speak, stand, stepActor, stride, walkTo, type Actor } from './actors';
 import { drawGym, type View } from './draw';
 import { CROWD, ENTRANCE, HANGOUTS, PLATFORMS, STATIONS, WORLD, getStation, liftSpot, zoneAt, type Point, type Station, type StationId, type ZoneId } from './layout';
@@ -21,6 +23,9 @@ export class GymWorld {
   readonly view: View;
   /** Something full-screen is on top: keep living, stop drawing. */
   covered = false;
+  /** The power is out. */
+  blackout = false;
+  onCat: () => void = () => {};
   /** You are holding a bar, so walking is off. */
   locked = false;
   /** Called when you drag the view away from yourself, and when it comes back. */
@@ -61,7 +66,9 @@ export class GymWorld {
     this.view = {
       t: 0, actors: [], me: 'me', camera: { ...ENTRANCE, zoom: 1 }, now: 0, near: null, weights: { focus: 60, stage: 60, speed: 120, heavy: 190, season: 60 },
       flags: [], names: {}, accents: {}, board: { now: 'Stage is free', next: 'Join the line' }, pops: [], moods: {}, making: null, calm: false, target: null,
+      part: partOfDay(new Date().getHours()), lights: false, rain: false, dark: 0, beat: null, cat: null,
     };
+    this.readClock();
     this.populate();
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(canvas);
@@ -75,6 +82,14 @@ export class GymWorld {
     this.stopping.forEach((stop) => stop());
   }
 
+  /** The light outside changes while you are here. Who is in is decided when you walk in. */
+  private readClock() {
+    const now = new Date();
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    Object.assign(this.view, { part: partOfDay(now.getHours()), lights: festive(day), rain: monsoon(day) });
+    this.after(30, () => this.readClock());
+  }
+
   // --- People -------------------------------------------------------------------------------
 
   private add(r: Regular, at: Point, speed?: number): Actor {
@@ -85,8 +100,10 @@ export class GymWorld {
   private populate() {
     this.add(BARISTA, { x: 1180, y: 196 });
     this.add(RECEPTION, { x: 740, y: 890 });
-    this.add(RUNNER, { x: 518, y: 694 }).act = { kind: 'run', at: 0 };
+    const out = NOT_IN[this.view.part];
+    if (!out.includes(RUNNER.id)) this.add(RUNNER, { x: 518, y: 694 }).act = { kind: 'run', at: 0 };
     [...STAGE_REGULARS, ...WANDERERS].forEach((r, i) => {
+      if (out.includes(r.id)) return;
       const spot = HANGOUTS[[0, 3, 6, 11, 14][i]];
       this.settle(this.add(r, spot), HANGOUTS.indexOf(spot));
     });
@@ -132,9 +149,10 @@ export class GymWorld {
     walkTo(a, HANGOUTS[spot], () => { if (still()) this.settle(a, spot); });
   }
   private chatter() {
-    this.after(3 + Math.random() * 3, () => {
+    const { part } = this.view;
+    this.after(CHATTER[part] * (1 + Math.random()), () => {
       const people = [...STAGE_REGULARS, ...WANDERERS, RECEPTION, BARISTA].map((r) => this.actors.get(r.id)).filter((a): a is Actor => Boolean(a && !a.path.length && !a.act && !a.bubble));
-      if (people.length) { const a = pick(people); speak(a, pick(GOSSIP[zoneAt(a).id]), this.now); }
+      if (people.length) { const a = pick(people); speak(a, pick(Math.random() < 0.35 ? HOURS[part] : GOSSIP[zoneAt(a).id]), this.now); }
       this.chatter();
     });
   }
@@ -350,6 +368,8 @@ export class GymWorld {
     const p = { x: cx + ((clientX - box.left) * ratio - this.canvas.width / 2) / zoom, y: cy + ((clientY - box.top) * ratio - this.canvas.height / 2) / zoom };
     const person = [...this.actors.values()].filter((a) => a !== this.me && Math.abs(a.x - p.x) < 24 && p.y < a.y + 12 && p.y > a.y - 92).sort((a, b) => b.y - a.y)[0];
     if (person) { this.meet(person.id); return person.name; }
+    const { cat } = this.view;
+    if (cat && Math.abs(cat.x - p.x) < 34 && Math.abs(cat.y - 14 - p.y) < 30) { this.onCat(); return null; }
     const station = STATIONS.map((s) => ({ s, d: Math.min(Math.hypot(s.x - p.x, s.y - p.y), Math.hypot(s.x - p.x, s.y - 45 - p.y)) })).sort((a, b) => a.d - b.d)[0];
     if (station.d < 48) this.goToStation(station.s.id); else this.goTo(p);
     return null;
@@ -415,6 +435,18 @@ export class GymWorld {
   }
   private snapCamera() { Object.assign(this.view.camera, this.away ? this.keepInside(this.view.camera) : this.cameraGoal()); }
 
+  private moveCat(dt: number) {
+    const { cat } = this.view;
+    const to = cat?.path[0];
+    if (!cat || !to) return;
+    const far = Math.hypot(to.x - cat.x, to.y - cat.y);
+    const move = 150 * dt;
+    if (Math.abs(to.x - cat.x) > 2) cat.left = to.x < cat.x;
+    if (far <= move) { Object.assign(cat, { x: to.x, y: to.y }); cat.path.shift(); return; }
+    cat.x += ((to.x - cat.x) / far) * move;
+    cat.y += ((to.y - cat.y) / far) * move;
+  }
+
   private tick = (time: number) => {
     const dt = Math.min(0.05, (time - this.last) / 1000 || 0);
     this.last = time;
@@ -425,6 +457,8 @@ export class GymWorld {
     for (const a of this.actors.values()) if (a !== this.me || a.path.length || a.act || a.bubble) stepActor(a, dt, this.now);
 
     this.giveSpace();
+    this.moveCat(dt);
+    this.view.dark += (Number(this.blackout) - this.view.dark) * Math.min(1, dt * 7);
     if (!this.covered) {
       const me = this.me;
       const near = me.path.length ? null : STATIONS.map((s) => ({ s, d: Math.hypot(s.x - me.x, s.y - me.y) })).filter((x) => x.d < (x.s.id in PLATFORMS ? PLATFORM_REACH : REACH)).sort((a, b) => a.d - b.d)[0]?.s ?? null;
@@ -438,6 +472,7 @@ export class GymWorld {
       this.view.camera.y += (goal.y - this.view.camera.y) * k;
       this.view.t += this.view.calm ? 0 : dt;
       this.view.now = this.now;
+      this.view.beat = this.view.calm ? null : beat();
       this.view.pops = this.view.pops.filter((p) => this.now - p.at < 1500);
       this.view.actors = [...this.actors.values()];
       drawGym(this.ctx, this.canvas.width, this.canvas.height, this.view);

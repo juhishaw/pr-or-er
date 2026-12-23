@@ -1,4 +1,5 @@
 /** `npx tsx scripts/gym.ts out.png` draws the whole floor plan, for checking layout changes. */
+import type { DayPart } from '../src/game/clock';
 import { writeFileSync } from 'node:fs';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { makeActor, sit } from '../src/gym/actors';
@@ -22,6 +23,7 @@ ice.sunk = 40;
 actors.push(lifter, ice);
 const canvas = createCanvas(WORLD.w, WORLD.h);
 drawGym(canvas.getContext('2d') as unknown as CanvasRenderingContext2D, WORLD.w, WORLD.h, {
+  part: (process.env.PART as DayPart) ?? 'day', lights: Boolean(process.env.LIGHTS), rain: Boolean(process.env.RAIN), dark: Number(process.env.DARK ?? 0), beat: null, cat: { x: 827, y: 642, path: [], left: false, asleep: true },
   t: 1, actors, me: 'me', camera: { x: WORLD.w / 2, y: WORLD.h / 2, zoom: 1 }, near: null, weights: { heavy: 190, stage: 100, speed: 120 }, flags: ['focus'],
   names: { focus: 'Focus Corner', stage: 'Crowd Stage', speed: 'Speed Platform', heavy: 'Heavy Corner', season: 'Resolution Platform' }, accents: {},
   board: { now: 'Bunty, 80 kg', next: 'Next: Pinky' }, now: 0, pops: [], moods: { botbunty: -3, botpinky: 2 }, making: null, calm: true, target: null,

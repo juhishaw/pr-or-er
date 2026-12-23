@@ -2,8 +2,9 @@ import { DECORS } from '../data/cosmetics';
 import { DRINKS, type Drink } from '../data/drinks';
 import { drawBarbell } from '../scene/draw';
 import { drawLifter } from '../scene/lifter';
+import type { DayPart } from '../game/clock';
 import type { Actor } from './actors';
-import { PLATFORMS, PROPS, STATIONS, WALLS, WORLD, type Prop, type Rect, type Station } from './layout';
+import { PLATFORMS, PROPS, STATIONS, WALLS, WORLD, type Point, type Prop, type Rect, type Station } from './layout';
 
 type Ctx = CanvasRenderingContext2D;
 /** People are drawn at half the size of the close-up lifter. */
@@ -30,6 +31,15 @@ export interface View {
   pops: { kind: 'cheer' | 'boo' | 'chalk'; x: number; y: number; at: number }[];
   /** How people feel about you, shown next to their name. */
   moods: Record<string, number>;
+  /** Time of day outside, and what is in the windows. */
+  part: DayPart;
+  lights: boolean;
+  rain: boolean;
+  /** 0 with the lights on, 1 in a power cut. */
+  dark: number;
+  /** Beats of the music so far, or null when it is quiet. */
+  beat: number | null;
+  cat: { x: number; y: number; path: Point[]; left: boolean; asleep: boolean } | null;
   calm: boolean;
   target: { x: number; y: number } | null;
 }
@@ -51,8 +61,10 @@ export function drawGym(ctx: Ctx, W: number, H: number, v: View) {
     ...PROPS.map((p) => ({ base: p.y + p.h, draw: () => drawProp(ctx, p, v) })),
     ...v.actors.map((a) => ({ base: a.y + (a.sunk ? 60 : a.act?.kind === 'run' ? 30 : a.figure.sit ? 14 : 0), draw: () => drawActor(ctx, a, v) })),
   ];
+  const { cat } = v;
+  if (cat) jobs.push({ base: cat.y, draw: () => drawGymCat(ctx, cat, v) });
   jobs.sort((a, b) => a.base - b.base).forEach((j) => j.draw());
-  drawLight(ctx);
+  drawMood(ctx, v);
   // Names and speech go on top of everything.
   for (const a of v.actors) drawLabel(ctx, a, v);
   for (const p of v.pops) drawPop(ctx, p, (v.now - p.at) / 1500, v.calm);
@@ -135,6 +147,9 @@ function drawNorthWall(ctx: Ctx, v: View) {
   text(ctx, 'PR or ER', 150, 62, 44, '#fff3df', 'Gloock, serif');
   text(ctx, 'Therapy is expensive,', 755, 52, 17, '#f5a524');
   text(ctx, 'deadlift is free', 755, 74, 17, '#f5a524');
+  drawWindow(ctx, 254, v);
+  drawWindow(ctx, 598, v);
+  if (v.lights) drawFairyLights(ctx, v);
   // Bar: shelves, stage screen and menu
   box(ctx, 934, 26, 180, 70, '#0f0c10', 4);
   text(ctx, 'ON STAGE', 1024, 40, 11, '#cdbfae');
@@ -295,6 +310,8 @@ function drawActor(ctx: Ctx, a: Actor, v: View) {
   else oval(ctx, a.x, a.y + 1, 19, 6, 'rgba(0,0,0,.35)');
   if (a.id === v.me && !a.sunk) { ctx.strokeStyle = '#8ecbff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(a.x, a.y + 1, 23, 8, 0, 0, 7); ctx.stroke(); }
   ctx.translate(a.x, a.y);
+  // Anyone standing or sitting around moves to the music.
+  if (v.beat !== null && !a.act && !a.path.length && !a.sunk) ctx.translate(0, -Math.abs(Math.sin((v.beat + a.name.length * 0.5) * Math.PI)) * 3.5);
   ctx.scale(PERSON, PERSON);
   const bar = a.lifting;
   if (bar && a.act) {
@@ -357,6 +374,107 @@ export function wrap(value: string, max = 24): string[] {
     else lines[lines.length - 1] = last ? `${last} ${word}` : word;
   }
   return lines;
+}
+
+const SKY: Record<DayPart, [string, string]> = {
+  morning: ['#f7b267', '#ffe3b0'], day: ['#6bb7e8', '#cdeafc'], evening: ['#4a3a78', '#ef7f5a'], night: ['#0c1236', '#243063'],
+};
+/** A window in the north wall, so you can see what time it is. */
+function drawWindow(ctx: Ctx, x: number, v: View) {
+  const [y, w, h] = [22, 54, 74];
+  box(ctx, x - 4, y - 4, w + 8, h + 8, '#6b4526', 3);
+  const sky = ctx.createLinearGradient(0, y, 0, y + h);
+  sky.addColorStop(0, v.rain && v.part !== 'night' ? '#5b6a78' : SKY[v.part][0]);
+  sky.addColorStop(1, v.rain && v.part !== 'night' ? '#93a3ad' : SKY[v.part][1]);
+  ctx.fillStyle = sky;
+  ctx.fillRect(x, y, w, h);
+  if (v.part === 'night') { oval(ctx, x + 36, y + 18, 8, 8, '#f4efe0'); oval(ctx, x + 32, y + 16, 7, 7, '#151c46'); for (let i = 0; i < 6; i++) box(ctx, x + 6 + ((i * 17) % 44), y + 8 + ((i * 23) % 34), 2, 2, '#fff'); }
+  else if (!v.rain) oval(ctx, x + 30, y + (v.part === 'day' ? 16 : 42), 9, 9, '#fff3c4');
+  // Rooftops across the road
+  [16, 26, 12, 21].forEach((tall, i) => box(ctx, x + i * 13.5, y + h - tall, 13.5, tall, v.part === 'night' ? '#0a0d22' : v.part === 'evening' ? '#33254a' : '#6d7f8c'));
+  if (v.part === 'night' || v.part === 'evening') for (const [lx, ly] of [[4, 9], [18, 19], [22, 11], [45, 14]]) box(ctx, x + lx, y + h - ly, 3, 4, '#ffd166');
+  if (v.rain) {
+    ctx.strokeStyle = 'rgba(225,240,255,.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) { const k = ((v.calm ? 0 : v.t * 1.3) + i * 0.37) % 1; ctx.moveTo(x + ((i * 19) % (w - 4)) + 4, y + k * (h - 9)); ctx.lineTo(x + ((i * 19) % (w - 4)) + 2, y + k * (h - 9) + 8); }
+    ctx.stroke();
+  }
+  box(ctx, x + w / 2 - 1.5, y, 3, h, '#6b4526');
+}
+function drawFairyLights(ctx: Ctx, v: View) {
+  ctx.strokeStyle = '#1a141b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = 0; x < WORLD.w; x += 150) { ctx.moveTo(x, 4); ctx.quadraticCurveTo(x + 75, 26, x + 150, 4); }
+  ctx.stroke();
+  for (let i = 0; i < 60; i++) {
+    const k = (i % 6) / 6;
+    const y = 4 + 44 * k * (1 - k);
+    const glow = v.calm ? 1 : 0.65 + 0.35 * Math.sin(v.t * 1.6 + i * 1.9);
+    ctx.globalAlpha = glow * (1 - v.dark);
+    oval(ctx, i * 25, y + 4, 3.6, 4.6, ['#ffd166', '#ff7fb0', '#8ecbff', '#9be8a8'][i % 4]);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawGymCat(ctx: Ctx, cat: NonNullable<View['cat']>, v: View) {
+  const step = v.calm ? 3 : Math.sin(v.t * 14) * 4;
+  ctx.save();
+  ctx.translate(cat.x, cat.y);
+  oval(ctx, 0, 1, 20, 5, 'rgba(0,0,0,.35)');
+  if (cat.left) ctx.scale(-1, 1);
+  ctx.strokeStyle = '#e08a3c';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 4;
+  const ears = (x: number, y: number) => { ctx.fillStyle = '#e08a3c'; for (const e of [-5, 4]) { ctx.beginPath(); ctx.moveTo(x + e - 3, y - 4); ctx.lineTo(x + e, y - 13); ctx.lineTo(x + e + 4, y - 4); ctx.fill(); } };
+  if (cat.asleep) {
+    const breath = v.calm ? 0 : Math.sin(v.t * 2) * 0.8;
+    oval(ctx, 0, -8, 18, 9 + breath, '#e08a3c');
+    ctx.beginPath(); ctx.arc(-3, -6, 14, 0.5, 2.6); ctx.stroke();
+    ears(12, -9); oval(ctx, 12, -9, 7.5, 6.5, '#e08a3c');
+    ctx.strokeStyle = '#22140c'; ctx.lineWidth = 1.4;
+    for (const e of [9.500, 15]) { ctx.beginPath(); ctx.arc(e, -10, 2, 0.3, 2.8); ctx.stroke(); }
+    ctx.restore();
+    text(ctx, 'z z z', cat.x + 6, cat.y - 34 - (v.calm ? 0 : Math.sin(v.t * 1.5) * 4), 13, '#fff3df');
+    return;
+  }
+  for (const [x, d] of [[-11, step], [-6, -step], [8, step], [12, -step]]) { ctx.beginPath(); ctx.moveTo(x, -8); ctx.lineTo(x + d, 0); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-14, -13); ctx.quadraticCurveTo(-26, -16, -23 + step * 0.4, -30); ctx.stroke();
+  oval(ctx, 0, -12, 16, 7, '#e08a3c');
+  ears(17, -20); oval(ctx, 17, -20, 7.5, 7.5, '#e08a3c');
+  oval(ctx, 20, -21, 1.4, 1.4, '#22140c');
+  ctx.restore();
+}
+
+const TINT: Record<DayPart, string> = { morning: 'rgba(255,196,120,.13)', day: 'rgba(0,0,0,0)', evening: 'rgba(120,40,90,.13)', night: 'rgba(8,10,52,.36)' };
+/** The hour changes the colour of the whole room. Lamps, neon and phone torches go on top. */
+function drawMood(ctx: Ctx, v: View) {
+  box(ctx, -400, -400, WORLD.w + 800, WORLD.h + 800, TINT[v.part]);
+  ctx.save();
+  ctx.globalAlpha = 1 - v.dark;
+  drawLight(ctx);
+  if (v.part === 'night') {
+    ctx.shadowBlur = 22;
+    ctx.shadowColor = '#ff4fa0';
+    text(ctx, 'PR or ER', 150, 62, 44, '#ffc2de', 'Gloock, serif');
+    ctx.shadowColor = '#46c8ff';
+    text(ctx, 'Therapy is expensive,', 755, 52, 17, '#bfeaff');
+    text(ctx, 'deadlift is free', 755, 74, 17, '#bfeaff');
+    ctx.shadowBlur = 0;
+    glow(ctx, 150, 90, 230, '255,79,160', 0.2);
+    glow(ctx, 755, 90, 230, '70,200,255', 0.2);
+  }
+  ctx.restore();
+  if (v.dark < 0.01) return;
+  box(ctx, -400, -400, WORLD.w + 800, WORLD.h + 800, `rgba(4,4,12,${0.8 * v.dark})`);
+  for (const a of v.actors) if (a.id === v.me || a.name.length % 2) glow(ctx, a.x, a.y - 40, 90, '225,238,255', 0.2 * v.dark);
+}
+function glow(ctx: Ctx, x: number, y: number, r: number, rgb: string, alpha: number) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${alpha})`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
 /** Warm pools of light over the stage and the counter. */

@@ -11,6 +11,10 @@ export function setMuted(value: boolean) {
   if (ctx) master.gain.setTargetAtTime(value ? 0 : 0.5, ctx.currentTime, 0.02);
 }
 
+export const isMuted = () => muted;
+/** Where music joins in, once sound is allowed. */
+export const output = () => (ctx ? { ctx, out: master, noise } : null);
+
 /** Browsers only allow sound after a tap or key press, so call this from input handlers. */
 export function unlock() {
   if (typeof AudioContext === 'undefined') return;
@@ -98,6 +102,11 @@ export function chaos(kind: ChaosKind) {
   if (kind === 'dumbbell') setTimeout(() => clank(60, 0.8), 380);
 }
 export const tap = () => tone(520, 0.06, 0.1, 'triangle');
+/** The lights go out, and come back. */
+export const powerDown = () => { tone(240, 0.9, 0.2, 'sawtooth', 0, 34); hiss(0.25, 0.12, 900, 'lowpass'); };
+export const powerUp = () => { tone(60, 0.5, 0.16, 'sawtooth', 0, 240); tone(988, 0.12, 0.08, 'triangle', 0.4); };
+export const ring = () => [0, 0.5].forEach((d) => [0, 0.09, 0.18, 0.27].forEach((e, i) => tone(i % 2 ? 1319 : 1047, 0.08, 0.09, 'square', d + e)));
+export const chime = () => [784, 659, 523].forEach((f, i) => tone(f, 0.4, 0.12, 'sine', i * 0.18));
 export const coins = () => [988, 1319].forEach((f, i) => tone(f, 0.18, 0.12, 'square', i * 0.07));
 
 /** A hum that rises with the meter, plus a tick on entering the sweet spot: play by ear. */

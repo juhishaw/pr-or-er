@@ -5,6 +5,7 @@ import { reply, toneOf, warmUp, type Line, type Speaker } from '../gym/chat';
 import type { GymWorld } from '../gym/world';
 import { useGame } from '../store/game';
 import { TalkForm, say } from './bits';
+import { tellStory } from './People';
 
 /** Remembered until the page is closed, so people keep track of what you told them. */
 const logs = new Map<string, Line[]>();
@@ -47,6 +48,8 @@ export function Chat({ world, people, to }: { world: RefObject<GymWorld | null>;
     setLog(logs.get(person.id)!);
     setThinking(false);
     say(`${person.name}: ${text}`);
+    // Give them time to read the answer first.
+    if (tone !== 'rude') tellStory(world, person.id, 'talk', 2.6);
   };
 
   return (

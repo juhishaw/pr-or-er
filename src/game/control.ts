@@ -1,3 +1,4 @@
+import { duck } from '../audio/music';
 import * as sfx from '../audio/sfx';
 import { gripLost, judge, powerAt, zoneAt, type Lift, type Verdict } from './lift';
 
@@ -30,13 +31,13 @@ export class LiftControl {
   }
   /** Change the lift in place, for example when a power-up is used. Keeps the zone from jumping. */
   swap(lift: Lift) { if (!this.holding) this.lift = lift; }
-  disarm() { this.lift = null; this.heldAt = null; sfx.humStop(); this.view.holding = false; }
+  disarm() { this.lift = null; this.heldAt = null; sfx.humStop(); duck(false); this.view.holding = false; }
 
   press() {
     if (!this.lift || this.holding) return;
     this.heldAt = performance.now();
     this.inZone = false;
-    sfx.humStart();
+    sfx.humStart(); duck(true);
     this.onHold(this.lift);
   }
   release() {
@@ -54,7 +55,7 @@ export class LiftControl {
     if (!this.holding) return;
     this.heldAt = null;
     this.view.power = 0;
-    sfx.humStop();
+    sfx.humStop(); duck(false);
     this.onAbort();
   }
   /** Show someone else's meter. */
@@ -79,5 +80,5 @@ export class LiftControl {
     this.paint?.(this.view);
     this.frame = requestAnimationFrame(() => this.tick());
   }
-  destroy() { cancelAnimationFrame(this.frame); sfx.humStop(); this.paint = null; }
+  destroy() { cancelAnimationFrame(this.frame); sfx.humStop(); duck(false); this.paint = null; }
 }

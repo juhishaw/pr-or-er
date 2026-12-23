@@ -8,6 +8,8 @@ import { rivalOfTheDay } from '../game/daily';
 import { applyRun, newProfile, type Profile, type Rewards, type RunContext } from '../game/progress';
 import { COFFEE, afterDuel, shift } from '../game/people';
 import type { Run } from '../game/run';
+import { STORY_BEANS, nextPart } from '../game/stories';
+import type { Chapter, Deed } from '../data/stories';
 import { istDay } from '../game/time';
 import { randomId, trashTalk, type Challenge } from '../share/links';
 import { settle } from '../share/rivalry';
@@ -38,6 +40,8 @@ interface Store {
   earn(beans: number): void;
   feel(id: string, by: number): void;
   duelOver(id: string, won: boolean): void;
+  /** Moves someone's story on, if this is what it was waiting for. */
+  storyStep(id: string, deed: Deed): Chapter | null;
 }
 
 export const cleanTeam = (name: string) => cleanTeamText(name).toUpperCase();
@@ -96,6 +100,13 @@ export const useGame = create<Store>()(
         duelOver: (id, won) => {
           const { people, beans } = get().profile;
           patch({ people: { ...people, [id]: afterDuel(people[id], won) }, beans: Math.max(0, beans + (won ? COFFEE : -COFFEE)) });
+        },
+        storyStep: (id, deed) => {
+          const { stories, beans } = get().profile;
+          const step = nextPart(id, stories[id], deed, istDay());
+          if (!step) return null;
+          patch({ stories: { ...stories, [id]: step.progress }, ...(step.last ? { beans: beans + STORY_BEANS } : {}) });
+          return step.part;
         },
         spendPowerUp: (id) => {
           const { powerUps } = get().profile;

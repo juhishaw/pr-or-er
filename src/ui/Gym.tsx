@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { hush } from '../audio/music';
 import * as sfx from '../audio/sfx';
+import { NOT_IN, partOfDay } from '../game/clock';
+import { Surprises, pet } from '../gym/surprises';
 import { BARS, isOpen, seasonalBar, type Bar } from '../data/bars';
 import { STATIONS, ZONES, liftSpot, platformBar, type Station, type StationId } from '../gym/layout';
 import { CALLOUT, HELLO, pick } from '../data/captions';
@@ -16,10 +19,10 @@ import { liveStreak } from '../game/progress';
 import { online } from '../online/backend';
 import { useGame } from '../store/game';
 import { Board, useBoard } from './Board';
-import { Dialog, say, useCalm } from './bits';
+import { Dialog, announce, say, useCalm, useNotice } from './bits';
 import { Chat } from './Chat';
 import { Guide } from './Intro';
-import { DuelPanel, PersonPanel, type Person } from './People';
+import { DuelPanel, PersonPanel, StoryLine, tellStory, type Person } from './People';
 import { Reactions, StageTurn } from './StageTurn';
 import { go, play, useSession } from './nav';
 import { useToday } from './today';
@@ -34,6 +37,7 @@ export function Gym() {
   const { today, left } = useToday();
   const calm = useCalm();
   const perks = useSession((s) => s.perks);
+  const notice = useNotice((s) => s.text);
   const daily = useMemo(() => dailyFor(today), [today]);
   const season = seasonalBar(today);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -57,8 +61,9 @@ export function Gym() {
   const guide = useGame((s) => s.settings.guide);
   // Friends from challenge links, each with their heaviest lift.
   const people = useMemo(() => {
+    const out = NOT_IN[partOfDay(new Date().getHours())];
     const list: (Person & { talk?: string })[] = [...STAGE_REGULARS, ...WANDERERS, RUNNER, ...PLATFORM_REGULARS, BARISTA, RECEPTION]
-      .map((r) => ({ id: r.id, name: r.name, look: r.look, strength: PERSONAS[r.id].max, friend: false }));
+      .filter((r) => !out.includes(r.id)).map((r) => ({ id: r.id, name: r.name, look: r.look, strength: PERSONAS[r.id].max, friend: false }));
     const pals = new Map<string, Person & { talk?: string }>();
     for (const f of profile.friends) if ((pals.get(f.id)?.strength ?? 0) < f.weight) pals.set(f.id, { id: `pal${f.id}`, name: f.name, look: f.look, strength: f.weight, friend: true, talk: f.talk });
     return [...[...pals.values()].slice(0, 4), ...list];
@@ -92,7 +97,7 @@ export function Gym() {
     const d = new Duel(w);
     duel.current = d;
     d.onChange = (s) => { setFight(s); if (s) setPerson(null); };
-    d.onOver = (id, won) => { useGame.getState().duelOver(id, won); if (won) sfx.coins(); };
+    d.onOver = (id, won) => { useGame.getState().duelOver(id, won); if (won) sfx.coins(); tellStory(world, id, 'duel', 3.5); };
     // Anyone you have pushed too far comes looking for you.
     const grudges = () => {
       const angry = people.find((p) => (useGame.getState().profile.people[p.id]?.mood ?? 0) <= FED_UP && w.actors.has(p.id));
@@ -109,7 +114,11 @@ export function Gym() {
       setOrder(o);
       if (o) say(o.phase === 'making' ? `Making your ${o.drink.name}.` : o.phase === 'ready' ? `Your ${o.drink.name} is ready.` : `Drinking your ${o.drink.name}.`);
     };
-    bar.onServed = () => useSession.setState((s) => ({ perks: { ...s.perks, drink: true } }));
+    bar.onServed = () => { useSession.setState((s) => ({ perks: { ...s.perks, drink: true } })); tellStory(world, BARISTA.id, 'coffee', 3.5); };
+    const surprises = new Surprises(w, () => idle.current && !w.locked);
+    surprises.onNews = (text) => announce(text);
+    w.onCat = () => pet(w);
+    if (import.meta.env.DEV) Object.assign(window, { gym: { world: w, surprises } });
     // Trackpads and mouse wheels move the view too. Pinch zoom is left to the browser.
     const wheel = (e: WheelEvent) => { if (e.ctrlKey) return; e.preventDefault(); w.look(-e.deltaX, -e.deltaY); };
     const surface = canvas.current!;
@@ -134,6 +143,7 @@ export function Gym() {
       removeEventListener('blur', blur);
       lastSpot = { x: w.me.x, y: w.me.y };
       w.destroy();
+      hush(false);
       world.current = null;
     };
     // The world is built once per visit. The effect below keeps it up to date.
@@ -238,6 +248,7 @@ export function Gym() {
                 </div>
               ))}
             </div>
+            <StoryLine id={BARISTA.id} hint="Order anything" />
           </>
         );
       case 'locker': return <Action text="Outfits, power-ups, badges, team and settings." label="Open your locker" run={() => go('locker')} />;
@@ -254,6 +265,7 @@ export function Gym() {
             <button type="button" className="btn btn-main" onClick={() => play({ barId: daily.bar.id, daily: today })}>Lift the daily</button>
             <button type="button" className="btn" onClick={() => setBoard('daily')}>Leaderboard</button>
           </div>
+          <StoryLine id={RECEPTION.id} hint="Talk to Shalu ji" />
         </>
       );
     }
@@ -272,7 +284,8 @@ export function Gym() {
             className="btn !min-h-11 !bg-night !px-2.5 text-sm aria-[current=location]:!text-amber" onClick={() => { setResting(false); leavePerson(); world.current?.goTo(z.door); }}>{z.short}</button>
         ))}
       </nav>
-      {away && <button type="button" className="btn absolute top-16 left-1/2 -translate-x-1/2 !bg-night" onClick={() => world.current?.lookBack()}>Back to me</button>}
+      {notice && <p aria-hidden className="pointer-events-none absolute inset-x-3 top-16 mx-auto w-fit max-w-md rounded-xl bg-milk px-4 py-2 text-center font-bold text-night">{notice}</p>}
+      {away && !notice && <button type="button" className="btn absolute top-16 left-1/2 -translate-x-1/2 !bg-night" onClick={() => world.current?.lookBack()}>Back to me</button>}
       <section ref={here} aria-label="Here" className={`absolute bottom-2 ${open ? 'inset-x-2 mx-auto max-w-md rounded-2xl bg-room p-4' : 'left-1/2 -translate-x-1/2'}`}>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
           className={open ? 'absolute right-4 bottom-full min-h-11 rounded-t-xl bg-room px-5 font-bold' : `btn whitespace-nowrap ${near ? 'btn-main' : '!bg-night'}`}>

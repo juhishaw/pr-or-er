@@ -66,7 +66,16 @@ ollama pull qwen2.5:3b
 
 The model needs about 2 GB of memory. It loads when you open a chat, and the built-in replies cover until it is ready. Requests go through the dev server, so nothing you type leaves your computer. **A deployed copy never uses Ollama**, so visitors get only the built-in replies. Friends from challenge links are real people, so the AI never speaks for them.
 
+## The gym has a life of its own
+
+- **It follows your clock.** Morning, day, evening and night change the light, the windows, what people say and who is in. Fairy lights go up around Diwali and New Year, and it rains outside from July to September.
+- **Small surprises.** Now and then the power goes out, the gym cat takes a nap on a platform, somebody's mom calls on speaker or Shalu ji asks for the fees.
+- **Everyone has a story.** Each has three parts, and one part a day. The person's panel says what the next part needs: a talk, a coffee or a duel.
+- **Music.** The note button plays three original songs, then turns off. They are written for this game as note patterns and played by the same synth as the other sounds. The music gets quieter while you lift, so you can still hear the meter.
+
 ## Change things
+
+**Change the songs, stories and hours.** Songs are in [`src/audio/music.ts`](src/audio/music.ts), stories in [`src/data/stories.ts`](src/data/stories.ts), opening hours and festival dates in [`src/game/clock.ts`](src/game/clock.ts) (Diwali is listed up to 2030) and surprises in [`src/gym/surprises.ts`](src/gym/surprises.ts).
 
 **Change who people are.** Personalities, best lifts and the built-in replies are in [`src/data/people.ts`](src/data/people.ts). Odds in duels are in `src/gym/duel.ts`, and moods and prices in `src/game/people.ts`.
 
@@ -91,7 +100,7 @@ shared/codec.js   Challenge link format, used by the game and the Vercel functio
 api/              The WhatsApp preview function
 src/data/         Platforms, jokes, outfits, badges
 src/game/         Rules. Pure functions, tested, no React
-src/gym/          The walkable gym: floor plan, walking, regulars, stage line, duels, chat
+src/gym/          The walkable gym: floor plan, walking, regulars, stage line, duels, chat, surprises
 src/scene/        Drawing and animation of a lift
 src/share/        Links, rivalries, score cards, GIFs
 src/online/       Optional Supabase layer and its local fallbacks

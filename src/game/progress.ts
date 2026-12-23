@@ -5,6 +5,7 @@ import type { Rivals } from '../share/rivalry';
 import { dailyFor, rivalOfTheDay } from './daily';
 import type { Run } from './run';
 import type { Bond } from './people';
+import type { Progress } from './stories';
 import { daysBetween, istDay, weekendKey } from './time';
 
 /** Everything saved on this device. */
@@ -35,6 +36,8 @@ export interface Profile {
   friends: { id: string; name: string; barId: string; weight: number; look: Look; talk?: string }[];
   /** Moods and duel scores of people in the gym. */
   people: Record<string, Bond>;
+  /** How far you are in everyone's story. */
+  stories: Record<string, Progress>;
   inbox: { id: string; text: string; at: number; read: boolean }[];
 }
 
@@ -44,7 +47,7 @@ export const newProfile = (id: string): Profile => ({
   pr: 0, bestByBar: {}, flags: [], runs: 0, achievements: [], lastRunFlopped: false,
   streak: { day: '', count: 0 }, daily: { day: '', best: 0 },
   honour: 0, defendedOn: '', team: null, teamVolume: {},
-  weekend: { key: '', volume: 0 }, rivals: {}, friends: [], people: {}, inbox: [],
+  weekend: { key: '', volume: 0 }, rivals: {}, friends: [], people: {}, stories: {}, inbox: [],
 });
 
 export interface Rewards {
