@@ -1,0 +1,76 @@
+@import 'tailwindcss';
+
+/* Rebrand here. Keep body text at 4.5:1 and control outlines at 3:1 against the surfaces. */
+@theme {
+  --color-night: #141014;
+  --color-room: #1d171e;
+  --color-panel: #282028;
+  --color-line: #857684;
+  --color-hair: #40343f;
+  --color-milk: #fff3df;
+  --color-foam: #cdbfae;
+  --color-amber: #f5a524;
+  --color-ember: #ff8a73;
+  --color-zone: #8ecbff;
+  --color-mint: #9be8a8;
+  --font-display: 'Gloock', 'Times New Roman', serif;
+  --font-sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --breakpoint-xs: 360px;
+}
+
+@layer base {
+  html { background: var(--color-night); color: var(--color-milk); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100dvh; font-size: 1rem; line-height: 1.5; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 400; line-height: 1.1; text-wrap: balance; }
+  button, a, select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-zone); outline-offset: 3px; }
+  [tabindex='-1']:focus { outline: none; }
+  dialog { color: inherit; }
+}
+
+@utility btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 2.75rem; padding: .5rem 1.1rem; border-radius: .6rem;
+  font-weight: 700; line-height: 1.2; text-align: center;
+  border: 1.5px solid var(--color-line); color: var(--color-milk);
+  transition: background-color .15s, transform .1s;
+  &:hover:not(:disabled) { background: var(--color-panel); }
+  &:active:not(:disabled) { transform: translateY(1px); }
+  &:disabled { opacity: .55; }
+}
+@utility btn-main {
+  background: var(--color-amber); border-color: var(--color-amber); color: #21140a;
+  &:hover:not(:disabled) { background: #ffba48; }
+}
+@utility field {
+  min-height: 2.75rem; width: 100%; padding: .5rem .8rem; border-radius: .6rem;
+  background: var(--color-night); border: 1.5px solid var(--color-line); color: var(--color-milk);
+  &::placeholder { color: var(--color-foam); opacity: 1; }
+}
+
+/* The sweet spot uses stripes and a bright outline as well as blue, so it never relies on colour. */
+.zone {
+  background: repeating-linear-gradient(-45deg, #8ecbff 0 5px, #1c4668 5px 10px);
+  border: 2px solid #fff;
+  border-radius: 5px;
+}
+.zone::after { content: ''; position: absolute; inset: 0 32%; background: #fff; opacity: .75; }
+
+.pad { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+dialog::backdrop { background: rgb(10 7 10 / .72); }
+.sheet { animation: rise .25s ease-out; }
+@keyframes rise { from { transform: translateY(40%); } }
+.pop { animation: pop .35s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } }
+.bob { animation: bob 2.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-4px); } }
+.steam { animation: steam 2.4s ease-in-out infinite; }
+@keyframes steam { 0%, 100% { opacity: .2; } 50% { opacity: .9; transform: translateY(-3px); } }
+.journey { stroke-dasharray: 1; stroke-dashoffset: 1; animation: journey 1.8s ease-in-out .2s forwards; }
+@keyframes journey { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
